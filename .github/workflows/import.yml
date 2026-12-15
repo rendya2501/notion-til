@@ -8,24 +8,32 @@ on:
     # 予定より少し早めの 日本時間 22:47 (UTC 13:47) に設定しています。
     - cron: '47 13 * * *'
 
+permissions:
+  contents: write  # エクスポート結果を push するために必要
+
+concurrency:
+  group: import  # 同時実行による push の競合を防ぐ
+  cancel-in-progress: false
+
 jobs:
   import_markdown:  # ジョブ名
     runs-on: ubuntu-latest  # Ubuntu最新版で実行
-    
+
     steps:
       # actions/checkout は GitHub公式アクション。
       # リポジトリのコードをランナー（ubuntu）にダウンロードしてくれる。
       # これがないと git push など後続のステップが動かない。
       - name: Checkout repository  # リポジトリをチェックアウト
         uses: actions/checkout@v6
-       
+
       # NotionからMarkdownをエクスポート
       # 自分の別リポジトリに置いたカスタムアクションを呼び出す。
-      # @main = mainブランチの action.yml が実行される。
+      # @v1.0.0 = タグ v1.0.0 時点の action.yml が実行される。
+      # @main だと、ツール側の変更がそのまま本番に反映されてしまうため、タグで固定する。
       # with: でアクション側に定義された引数を渡す。
       - name: Export The Notion Database to local markdown files.
         id: export  # このステップにIDを付与して後で参照可能に
-        uses: rendya2501/notion-md-converter-playground@main
+        uses: rendya2501/notion-md-converter@v1.0.0
         with:
           notion_auth_token: ${{ secrets.NOTION_AUTH_TOKEN }}
           notion_database_id: ${{ secrets.NOTION_DATABASE_ID }}
@@ -33,14 +41,17 @@ jobs:
 
       # エクスポート件数が0でない場合のみコミット・プッシュする。
       # steps.export.outputs.exported_count は export ステップが GITHUB_OUTPUT に書いた値。
+      # !cancelled() を付けることで、一部のページが失敗して export ステップが失敗しても、
+      # 成功した分はコミットされる。
       - name: Commit and push exported markdown files
-        if: ${{ steps.export.outputs.exported_count != '0' && steps.export.outputs.exported_count != '' }}
+        if: ${{ !cancelled() && steps.export.outputs.exported_count != '0' && steps.export.outputs.exported_count != '' }}
         run: |
           git config --global user.email "${{ vars.USER_EMAIL }}"
-          git config --global user.name "${{ vars.USER_NAME }}"        
+          git config --global user.name "${{ vars.USER_NAME }}"
           git add articles/
           if ! git diff --cached --exit-code --quiet; then
             git commit -m "Import files from notion database (${GITHUB_WORKFLOW} #${GITHUB_RUN_NUMBER})"
+            git pull --rebase
             git push origin ${{ github.ref_name }}
           else
             echo "No changes in content, skipping commit."
