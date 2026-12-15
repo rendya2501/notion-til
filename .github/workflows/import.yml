@@ -33,7 +33,7 @@ jobs:
       # with: でアクション側に定義された引数を渡す。
       - name: Export The Notion Database to local markdown files.
         id: export  # このステップにIDを付与して後で参照可能に
-        uses: rendya2501/notion-md-converter@v1.0.0
+        uses: rendya2501/notion-md-converter@v1.1.0
         with:
           notion_auth_token: ${{ secrets.NOTION_AUTH_TOKEN }}
           notion_database_id: ${{ secrets.NOTION_DATABASE_ID }}
